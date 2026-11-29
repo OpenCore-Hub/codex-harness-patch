@@ -6,7 +6,7 @@ import production_gate
 import release_provenance
 import source_fetch
 import build_dependencies
-import copy,datetime,hashlib,importlib.util,json,os,platform,re,shutil,subprocess,sys,tarfile,time,tomllib,uuid
+import copy,datetime,hashlib,importlib.util,json,os,platform,re,shutil,stat,subprocess,sys,tarfile,time,tomllib,uuid
 ROOT=Path(__file__).resolve().parent
 CASES=['native-imagegen','image-mcp','image-dynamic','video-mcp','video-dynamic']
 ROLES={'api-client','native-imagegen','app-server-protocol','raw-usage-protocol','mcp-client','core-usage'}
@@ -69,7 +69,12 @@ def tree_manifest(source):
 def verified_source(expected,manifest,actual):
  actual=Path(actual).resolve();expected=Path(expected).resolve()
  # No suffix allowlist: build scripts can consume proto, include and hidden files.
- entries={str(p.relative_to(actual)) for p in actual.rglob('*') if p.is_file() or p.is_symlink()}
+ entries=set()
+ for path in actual.rglob('*'):
+  # Inspect the node itself: is_file() follows links and omits FIFOs/devices.
+  mode=path.lstat().st_mode;rel=str(path.relative_to(actual))
+  need(stat.S_ISDIR(mode) or stat.S_ISREG(mode) or stat.S_ISLNK(mode),'UNSUPPORTED_SOURCE_NODE','Cached source contains an unsupported filesystem node',path=rel)
+  if not stat.S_ISDIR(mode):entries.add(rel)
  extra=sorted(entries-set(manifest))
  need(not extra,'EXTRA_BUILD_INPUT','Untracked inputs in cached source',paths=extra[:30])
  for rel,h in manifest.items():
