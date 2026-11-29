@@ -1,6 +1,6 @@
 # codex-harness-patch
 
-以官方 Codex 版本维护 Harness usage 补丁。当前源码补丁发行 tag 为 **`codex-patch-0.172.0-20261129-2`**，固定官方提交 `3d86e43b075adeba2193ec5c22ac92f55afd82e6`。维护工具与 patch 使用同一发行身份，不使用独立工具版本或 R 编号。
+以官方 Codex 版本维护 Harness usage 补丁。当前源码补丁发行 tag 为 **`codex-patch-0.172.0-20261129-3`**，固定官方提交 `3d86e43b075adeba2193ec5c22ac92f55afd82e6`。维护工具与 patch 使用同一发行身份，不使用独立工具版本或 R 编号。
 
 仓库只包含维护工具源码、完整 patch、官方源码归档、SDK 源码、安装模板和回归程序。**不包含 CLI/helper 二进制、构建缓存、真实调用记录或历史验收证据，也不携带任何二进制生产资格。** 上游源码包是固定校验的官方源代码归档，不是预编译发行包。
 
@@ -11,7 +11,7 @@
 ```sh
 git clone https://github.com/OpenCore-Hub/codex-harness-patch.git
 cd codex-harness-patch
-git checkout codex-patch-0.172.0-20261129-2
+git checkout codex-patch-0.172.0-20261129-3
 rustup toolchain install 1.99.1
 python3 -B verify_release.py
 
@@ -54,9 +54,31 @@ python3 -B maintain.py promote --build /tmp/codex-patch-build/build \
 python3 -B maintain.py install --build /tmp/codex-patch-build/build
 ```
 
-运行时登记默认在 `~/.local/state/codex-harness-patch/codex-patch-0.172.0-20261129-2/latest`，可通过 `CODEX_HARNESS_STATE` 指定外部根目录。发布与安装保留内核锁、持久化事务恢复、精确哈希和历史 profile 隔离。独立包安装模板还会在复制、重装和激活前检查 CLI/helper 的执行权限。独立模板只验证包完整性与本地部署，不替代维护工具的生产资格门禁。
+运行时登记默认在 `~/.local/state/codex-harness-patch/codex-patch-0.172.0-20261129-3/latest`，可通过 `CODEX_HARNESS_STATE` 指定外部根目录。发布与安装保留内核锁、持久化事务恢复、精确哈希和历史 profile 隔离。独立包安装模板还会在复制、重装和激活前检查 CLI/helper 的执行权限。独立模板只验证包完整性与本地部署，不替代维护工具的生产资格门禁。
 
 仓库里没有登记时，detect/install 明确报告未取得资格，不读取旧维护项目作为兼容回退。
+
+## 完整生产验收入口
+
+先在仓库外复制当前 `build/check/source` 为 SDK 工作目录，并在副本内运行 `pnpm install --frozen-lockfile`（Node 24.22.1+、pnpm 10.34.5）。验收会核对并冻结实际 SDK/MCP 测试源码，拒绝旧源码、测试替换和系统 Python 误选。不要把 node_modules 或测试输出放入已校验的构建源码目录。
+
+```sh
+# 只采集无需供应商生成的本地证据：三类一小时负载、故障注入、SDK49项及全MCP矩阵
+python3 -B scripts/qualify.py --build /tmp/codex-patch-build/build \
+  --target-dir /tmp/codex-patch-build/build/target --sdk-source /tmp/codex-sdk-workspace \
+  --out /tmp/codex-qualification-local
+
+# 取得用户明确授权后，完整采集7项媒体生成及主模型回合；每项一次，失败立即停止
+python3 -B scripts/qualify.py --build /tmp/codex-patch-build/build \
+  --target-dir /tmp/codex-patch-build/build/target --sdk-source /tmp/codex-sdk-workspace \
+  --out /tmp/codex-qualification-full --authorize-seven-generations \
+  --credential-file /absolute/private/openrouter.key --login-home "$HOME/.codex" \
+  --image-python /absolute/existing/gpt-image-environment/bin/python
+```
+
+两次命令是互斥的执行选择；完整模式会重新采集本地证据，不导入第一次结果。需要代理时显式加 `--upstream-proxy`。7项分别为内置 imagegen、图片/视频各MCP与dynamic两条路由、gpt-image和ai-creator-talking-head-video原始Skill。图片、视频模型分别固定为 `black-forest-labs/flux.2-klein-4b`、`tbc/mischief-1`，视频3秒480p静音；主模型回合、OAuth及原视频ID轮询也会执行。不得将7项生成理解为仅7次HTTP请求或模型调用。
+
+所有阶段使用新目录。失败保留证据，不自动重新POST、不继承历史资格，不会自动promote或替换默认安装。纯本地模式明确返回未取得生产资格；完整模式须通过原始门禁seal后再做独立发行审查。可用 `scripts/collect_production.py`、`scripts/collect_mcp.py`、`scripts/collect_original_skills.py` 分项定位，但分项通过不构成正式资格。
 
 ## 后续维护
 

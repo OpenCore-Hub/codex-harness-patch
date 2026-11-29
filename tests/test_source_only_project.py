@@ -8,7 +8,7 @@ import repository_policy
 class SourceOnly(unittest.TestCase):
  def test_adapter_has_no_binary_asset_or_historical_release_id(self):
   _,a=e.load_adapter(e.ROOT/'adapter.json')
-  self.assertEqual(set(a['assets']),{'source','patch'});self.assertEqual(a['release_id'],'codex-patch-0.172.0-20261129-2');self.assertEqual(a['release_id'],e.read(e.ROOT/'TOOL.json')['release_tag'])
+  self.assertEqual(set(a['assets']),{'source','patch'});self.assertEqual(a['release_id'],'codex-patch-0.172.0-20261129-3');self.assertEqual(a['release_id'],e.read(e.ROOT/'TOOL.json')['release_tag'])
   current=e.read(e.ROOT/'CURRENT.json');self.assertNotIn('binary_sha256',current);self.assertNotIn('helper_sha256',current)
  def test_build_recipe_compiles_cli_and_helper_from_source(self):
   _,a=e.load_adapter(e.ROOT/'adapter.json');args=a['build_args']
@@ -70,7 +70,7 @@ class SourceOnly(unittest.TestCase):
    with patch.object(e,'validate_build',return_value=(build,record,adapter)),patch.object(e,'validate_live') as validate:
     result=e.assemble_release(build,live,package)
    validate.assert_called_once_with(build,live)
-   self.assertEqual(result['release_id'],'codex-patch-0.172.0-20261129-2');e.verify_inventory(package)
+   self.assertEqual(result['release_id'],'codex-patch-0.172.0-20261129-3');e.verify_inventory(package)
    self.assertEqual((package/'bin/macos-arm64/codex').read_bytes(),(build/'bin/codex').read_bytes())
    self.assertEqual((package/'bin/macos-arm64/codex-code-mode-host').read_bytes(),(build/'bin/codex-code-mode-host').read_bytes())
    self.assertEqual((package/'sdk/usage_reporter.py').read_bytes(),sdk.read_bytes())

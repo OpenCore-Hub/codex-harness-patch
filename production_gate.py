@@ -226,6 +226,29 @@ def verify_continuous_hour(root, build, source_files):
     return result
 
 
+
+ACTIVATION_TESTS = frozenset([
+ 'test_kill_each_activation_phase_recovers_without_mixing_history',
+ 'test_install_copy_failure_leaves_selector_and_launcher_unchanged',
+ 'test_interrupted_immutable_copy_is_cleaned_before_reinstall',
+ 'test_profile_alias_is_rejected_without_touching_history',
+ 'test_two_installers_serialize_and_leave_one_complete_deployment',
+ 'test_missing_execute_bit_is_rejected_before_install_and_activation',
+ 'test_installed_permission_loss_is_rejected_before_activation',
+])
+
+def verify_activation_tests(text):
+    # Bind the required identities as well as the count: replacing a permission
+    # regression with an unrelated passing test must not qualify a release.
+    rows = re.findall(r'^(test_\w+) \(test_activation_transaction\.ActivationTransactions\.\1\) \.\.\. ok$', text, re.M)
+    summaries = re.findall(r'^Ran (\d+) tests? in [^\n]+$', text, re.M)
+    require(len(rows) == len(ACTIVATION_TESTS) and set(rows) == ACTIVATION_TESTS
+            and summaries == [str(len(ACTIVATION_TESTS))]
+            and text.rstrip().endswith('\nOK')
+            and not re.search(r'^(?:FAILED|ERROR:|FAIL:)|\.\.\. (?:skipped|FAIL|ERROR)', text, re.M),
+            'Activation fault suite failed, skipped or incomplete')
+
+
 def verify(root, build, source_files):
     root = Path(root)
     receipt = read(root / 'production.json')
@@ -267,9 +290,10 @@ def verify(root, build, source_files):
     require(module['marker_source_sha256'] == source_files['codex-rs/core/src/usage_marker_capture.rs'], 'Marker capture fault injection source mismatch')
     log = (root / 'capture-module/tests.log').read_text()
     verify_capture_tests(log)
-    for name, count in [('transaction-tests.log',5),('activation-tests.log',5),('bundled-sdk-fault-tests.log',16)]:
+    for name, count in [('transaction-tests.log',5),('bundled-sdk-fault-tests.log',16)]:
         text=(root/name).read_text()
         require(('Ran '+str(count)+' tests') in text and text.rstrip().endswith('OK'),'Transaction/install/SDK fault suite failed: '+name)
+    verify_activation_tests((root/'activation-tests.log').read_text())
     sdk = (root / 'receipt-tests.log').read_text()
     require('Ran 16 tests' in sdk and sdk.rstrip().endswith('OK'), 'SDK receipt fault injection failed')
     soak = read(root / 'soak/result.json')
@@ -305,6 +329,10 @@ def verify(root, build, source_files):
     require(len(final_items)==1 and final_items[0]['status']=='completed' and exact(final_items[0]['usage'],original['usage']), 'Recovery appended a second terminal item or changed acknowledged usage')
     suite = read(root / 'sdk/test-results.json');runner = read(root / 'sdk/runner.json')
     require(runner['exit_code'] == 0 and runner['binary_sha256'] == build['binary_sha256'] and suite['numFailedTests'] == 0 and suite['numPassedTests'] == suite['numTotalTests'] == 49 and suite['numPendingTests'] == 0, 'Full current SDK suite failed or was filtered')
+    import sdk_source_binding
+    expected_sources=sdk_source_binding.selected(source_files)
+    require(runner.get('source_binding') == expected_sources, 'SDK qualification used another test source inventory')
+    sdk_source_binding.verify(root/'sdk/source-snapshot',expected_sources)
     conformance = list((root / 'sdk').glob('codex-mcp-conformance-*.json'));review = list((root / 'sdk').glob('codex-mcp-review-*.json'))
     require(len(conformance) == len(review) == 1, 'Full MCP reports missing or ambiguous')
     conformance = read(conformance[0]);review = read(review[0])

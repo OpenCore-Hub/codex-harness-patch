@@ -5,7 +5,7 @@
   "rust_toolchain": "1.99.1",
   "helper_declared_version": "0.172.0",
   "format": 3,
-  "release_id": "codex-patch-0.172.0-20261129-2",
+  "release_id": "codex-patch-0.172.0-20261129-3",
   "live_contract": "opaque-json-usage.v1",
   "text_marker": "CODEX_EXTERNAL_MODEL_USAGE_V1=",
   "mcp_structured_key": "codex_external_model_usage_v2",

@@ -14,6 +14,26 @@ class ProductionGateTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'failed or incomplete'):gate.verify_capture_tests('test result: ok. 27 passed; 0 failed;\ntest result: ok. 1 passed; 0 failed;')
  def test_capture_suite_rejects_any_failed_child_even_if_outer_summary_passes(self):
   with self.assertRaisesRegex(ValueError,'failed or incomplete'):gate.verify_capture_tests('test result: FAILED. 24 passed; 1 failed;\ntest result: ok. 27 passed; 0 failed;')
+ def activation_log(self):
+  names=[
+   'test_kill_each_activation_phase_recovers_without_mixing_history',
+   'test_install_copy_failure_leaves_selector_and_launcher_unchanged',
+   'test_interrupted_immutable_copy_is_cleaned_before_reinstall',
+   'test_profile_alias_is_rejected_without_touching_history',
+   'test_two_installers_serialize_and_leave_one_complete_deployment',
+   'test_missing_execute_bit_is_rejected_before_install_and_activation',
+   'test_installed_permission_loss_is_rejected_before_activation']
+  return ''.join(name+' (test_activation_transaction.ActivationTransactions.'+name+') ... ok\n' for name in names)+'\nRan 7 tests in 0.7s\n\nOK\n'
+ def test_activation_gate_accepts_current_complete_seven_case_suite(self):
+  gate.verify_activation_tests(self.activation_log())
+ def test_activation_gate_rejects_old_subset_and_replaced_identity(self):
+  text=self.activation_log()
+  for changed in [text.replace('Ran 7 tests','Ran 5 tests'),text.replace('test_missing_execute_bit_is_rejected_before_install_and_activation','test_unrelated_case')]:
+   with self.subTest(log=changed),self.assertRaises(ValueError):gate.verify_activation_tests(changed)
+ def test_activation_gate_rejects_skipped_failed_duplicate_and_forged_summary(self):
+  text=self.activation_log()
+  for changed in [text.replace('... ok','... skipped (reason)',1),text.replace('... ok','... FAIL',1),text+text,text+'FAILED (failures=1)\n',text.replace('... ok','... ERROR',1),text.replace('ActivationTransactions.test_install_copy_failure_leaves_selector_and_launcher_unchanged','ActivationTransactions.test_other_case',1)]:
+   with self.subTest(log=changed),self.assertRaises(ValueError):gate.verify_activation_tests(changed)
  def continuous_fixture(self, root):
   result={'passed':True,'elapsed_seconds':3601,'continuous_host_hour':True,'restart_interval_seconds':3600,'actual_full_native_processes':4,'binary_sha256':'b','sdk_sha256':'s','source_files_sha256':'m','limits_overridden':False,'default_retention_seconds':604800,'ip_egress_denied_by_sandbox':True,'provider_requests':0,'model_turns':0,'completed_history_and_all_restarts_exact':True,'rss_growth_kib':100,'fd_growth':2,'results':[{'passed':True,'calls':720} for i in range(4)]}
   (root/'result.json').write_text(json.dumps(result))
