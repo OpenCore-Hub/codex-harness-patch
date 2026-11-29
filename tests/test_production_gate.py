@@ -148,6 +148,9 @@ class ResourceEvidenceTests(unittest.TestCase):
    row={'elapsed_seconds':i*(20 if full else 10),'rss_kib':1024,'open_fds':4}
    if full:row['resources']=[{'worker':str(n),'pid':100+n,'rss_kib':1024,'fds':4} for n in range(4)]
    samples.append(row)
+  if full:
+   for worker in range(4):
+    host=root/('worker-'+str(worker)+'-host-0');host.mkdir();(host/'binary.json').write_text(json.dumps({'pid':100+worker,'sha256':'binary'}))
   self.save(root,samples);return samples
  def save(self,root,samples):(root/'samples.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in samples))
  def test_zero_or_missing_resource_evidence_cannot_pass_a_stable_growth_check(self):
@@ -164,3 +167,17 @@ class ResourceEvidenceTests(unittest.TestCase):
    for row in rows:row['resources']=row['resources'][:3]
    self.save(root,rows)
    with self.assertRaisesRegex(ValueError,'missing a worker'):gate.verify_resource_observations(root,True)
+
+ def test_forged_zero_growth_summary_cannot_hide_actual_pid_growth(self):
+  for metric,increase in [('rss_kib',3000),('fds',1)]:
+   with self.subTest(metric=metric),tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp);rows=self.samples(root,True)
+    for index,sample in enumerate(rows):
+     for row in sample['resources']:row[metric]+=index*increase
+    self.save(root,rows)
+    with self.assertRaisesRegex(ValueError,'observed resource growth'):gate.verify_resource_observations(root,True,expected_binary='binary')
+ def test_observations_must_belong_to_the_actual_bound_native_hosts(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);rows=self.samples(root,True);rows[0]['resources'][0]['pid']=999;self.save(root,rows)
+   with self.assertRaisesRegex(ValueError,'observed PID'):gate.verify_resource_observations(root,True,expected_binary='binary')
+   with self.assertRaisesRegex(ValueError,'binary binding'):gate.verify_resource_observations(root,True,expected_binary='other')

@@ -218,20 +218,29 @@ def verify_continuous_hour(root, build, source_files):
 
 
 
-def verify_resource_observations(root, full_process=False):
+def verify_resource_observations(root, full_process=False, expected_binary=None):
     samples=[json.loads(line) for line in (Path(root)/'samples.jsonl').read_text().splitlines()]
     minimum=170 if full_process else 350
     require(len(samples)>=minimum and samples[-1]['elapsed_seconds']>=3500, 'Resource observation coverage incomplete')
     require(all(b['elapsed_seconds']>a['elapsed_seconds'] for a,b in zip(samples,samples[1:])), 'Resource observation clock did not advance')
     if full_process:
-        counts={str(i):0 for i in range(4)}
+        counts={str(i):0 for i in range(4)};allowed={};by_pid={}
+        for worker in counts:
+            hosts=[read(path) for path in Path(root).glob('worker-'+worker+'-host-*/binary.json')]
+            require(hosts and (expected_binary is None or all(host['sha256']==expected_binary for host in hosts)), 'Full-process host binary binding missing or changed')
+            allowed[worker]={host['pid'] for host in hosts}
         for sample in samples:
-            seen=set()
+            seen=set();pids=set()
             for row in sample['resources']:
                 worker=str(row['worker'])
                 require(worker in counts and worker not in seen and 0<row['rss_kib']<1048576 and 0<row['fds']<256, 'Invalid full-process resource observation')
-                counts[worker]+=1;seen.add(worker)
+                require(row['pid'] in allowed[worker] and row['pid'] not in pids, 'Full-process observed PID does not match actual hosts')
+                counts[worker]+=1;seen.add(worker);pids.add(row['pid']);by_pid.setdefault((worker,row['pid']),[]).append(row)
         require(all(n>=160 for n in counts.values()), 'Full-process resource observations missing a worker')
+        for rows in by_pid.values():
+            stable=rows[3:]
+            if len(rows)>4:
+                require(max(row['rss_kib'] for row in stable)-min(row['rss_kib'] for row in stable)<262144 and max(row['fds'] for row in stable)-min(row['fds'] for row in stable)<32, 'Full-process observed resource growth exceeded limits')
     else:
         require(all(0<row['rss_kib']<1048576 and 0<row['open_fds']<256 for row in samples), 'Invalid capture resource observation')
         stable=[row for row in samples if row['elapsed_seconds']>=60]
@@ -272,7 +281,7 @@ def verify(root, build, source_files):
     require(full['binary_sha256'] == build['binary_sha256'] and full['sdk_sha256'] == source_files['sdk/python/src/openai_codex/usage_reporter.py'] and full['source_files_sha256'] == build['source_manifest_sha256'], 'Full-process soak is bound to another build')
     require(full['default_retention_seconds'] == 604800 and full['limits_overridden'] is False and full['ip_egress_denied_by_sandbox'] is True and full['model_turns'] == full['provider_requests'] == 0, 'Full-process soak changed defaults or used external calls')
     require(full['completed_history_and_all_restarts_exact'] is True and full['rss_growth_kib'] < 262144 and full['fd_growth'] < 32 and len(full['results']) == 4 and all(r['passed'] and r['calls'] >= 100 and r['restarts'] >= 3 for r in full['results']), 'Full-process resource or restart qualification failed')
-    verify_resource_observations(root/'full-process-soak',full_process=True)
+    verify_resource_observations(root/'full-process-soak',full_process=True,expected_binary=build['binary_sha256'])
     full_root = root / 'full-process-soak'
     expected = read(full_root/'expected-items.json')
     require(set(expected) == {'0','1','2','3'}, 'Full-process worker set incomplete')
