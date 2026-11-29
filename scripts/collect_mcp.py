@@ -6,12 +6,18 @@ sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 import engine as e
 import production_gate as gate
+import sdk_source_binding
 from runtime.python_toolchain import python_tools
 from runtime.acceptance_process import run as run_process
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--conformance-cli',type=Path,help='Existing official CLI from the pinned SDK workspace dependency');a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--conformance-cli',type=Path,help='Existing official CLI from the pinned SDK workspace dependency');p.add_argument('--sdk-source',type=Path,help='Resolve the official CLI from this verified installed SDK workspace');a=p.parse_args()
  e.pins();build,meta,_=e.validate_build(a.build)
+ if a.sdk_source is not None:
+  if a.conformance_cli is not None:raise ValueError('Select sdk-source or conformance-cli, not both')
+  sdk_source_binding.verify(a.sdk_source,sdk_source_binding.selected(e.read(build/'check/source-files.json')))
+  program="const path=require('node:path');const pkg=require.resolve('@modelcontextprotocol/conformance/package.json',{paths:[process.argv[1]]});process.stdout.write(path.join(path.dirname(pkg),'dist/index.js'));"
+  a.conformance_cli=Path(subprocess.check_output(['node','-e',program,str(a.sdk_source.resolve()/'sdk/typescript')],text=True).strip())
  if a.conformance_cli is not None and not a.conformance_cli.is_file():raise ValueError('Pinned official CLI file does not exist')
  out=e.fresh(a.out);source=build/'check/source/scripts/mcp_conformance';baselines=out/'mcp-baselines';baselines.mkdir()
  tools=python_tools(out/'tools');env=os.environ|{'PATH':str(tools)+os.pathsep+os.environ['PATH']}
