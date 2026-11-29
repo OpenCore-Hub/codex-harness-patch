@@ -10,13 +10,17 @@ from runtime.python_toolchain import python_tools
 from runtime.acceptance_process import run as run_process
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args()
- e.pins();build,meta,_=e.validate_build(a.build);out=e.fresh(a.out);source=build/'check/source/scripts/mcp_conformance';baselines=out/'mcp-baselines';baselines.mkdir()
+ p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--conformance-cli',type=Path,help='Existing official CLI from the pinned SDK workspace dependency');a=p.parse_args()
+ e.pins();build,meta,_=e.validate_build(a.build)
+ if a.conformance_cli is not None and not a.conformance_cli.is_file():raise ValueError('Pinned official CLI file does not exist')
+ out=e.fresh(a.out);source=build/'check/source/scripts/mcp_conformance';baselines=out/'mcp-baselines';baselines.mkdir()
  tools=python_tools(out/'tools');env=os.environ|{'PATH':str(tools)+os.pathsep+os.environ['PATH']}
  for name in ['regression-baseline-v1.json','review-regression-baseline-v1.json']:shutil.copyfile(source/name,baselines/name)
  for name,script,baseline,review in [('mcp-conformance','run_codex_compliance.py','regression-baseline-v1.json',False),('mcp-review','review_regressions.py','review-regression-baseline-v1.json',True)]:
   command=[sys.executable,'-B',str(source/script),str(build/'bin/codex'),'--mode','all','--report',str(out/(name+'.json')),'--baseline-report',str(baselines/baseline),'--artifact-parent',str(out),'--keep-artifacts']
-  if not review:command+=['--transport','all']
+  if not review:
+   command+=['--transport','all']
+   if a.conformance_cli is not None:command+=['--conformance-cli',str(a.conformance_cli.absolute())]
   with (out/(name+'.log')).open('xb') as log:code=run_process(command,cwd=source,env=env,log=log,timeout=900)
   if code:raise RuntimeError(name+' failed; no baseline or assertion changes are permitted')
   gate.verify_mcp_matrix(gate.read(out/(name+'.json')),gate.read(baselines/baseline),review=review)

@@ -78,7 +78,7 @@ python3 -B scripts/qualify.py --build /tmp/codex-patch-build/build \
 
 两次命令是互斥的执行选择；完整模式会重新采集本地证据，不导入第一次结果。需要代理时显式加 `--upstream-proxy`。7项分别为内置 imagegen、图片/视频各MCP与dynamic两条路由、gpt-image和ai-creator-talking-head-video原始Skill。图片、视频模型分别固定为 `black-forest-labs/flux.2-klein-4b`、`tbc/mischief-1`，视频3秒480p静音；主模型回合、OAuth及原视频ID轮询也会执行。不得将7项生成理解为仅7次HTTP请求或模型调用。
 
-所有阶段使用新目录。失败保留证据，不自动重新POST、不继承历史资格，不会自动promote或替换默认安装。纯本地模式明确返回未取得生产资格；完整模式须通过原始门禁seal后再做独立发行审查。可用 `scripts/collect_production.py`、`scripts/collect_mcp.py`、`scripts/collect_original_skills.py` 分项定位，但分项通过不构成正式资格。
+所有阶段使用新目录。失败保留证据，不自动重新POST、不继承历史资格，不会自动promote或替换默认安装。纯本地模式明确返回未取得生产资格；完整模式须通过原始门禁seal后再做独立发行审查。可用 `scripts/collect_production.py`、`scripts/collect_mcp.py`、`scripts/collect_original_skills.py` 分项定位，但分项通过不构成正式资格。独立 MCP 采集可通过 `--conformance-cli /tmp/codex-sdk-workspace/sdk/typescript/node_modules/@modelcontextprotocol/conformance/dist/index.js` 使用已按锁文件安装的官方 CLI，避免每个场景重新经过 npx 启动；不改变场景、断言或超时。
 
 ## 后续维护
 
