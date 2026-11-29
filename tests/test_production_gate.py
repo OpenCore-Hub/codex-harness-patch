@@ -140,3 +140,27 @@ class ProductionGateTests(unittest.TestCase):
  def test_equal_case_count_cannot_mask_a_missing_transport(self):
   report,baseline=self.mcp_fixture();report['cases'][1]=report['cases'][0]
   with self.assertRaisesRegex(ValueError,'case matrix missing or duplicated'):gate.verify_mcp_matrix(report,baseline)
+
+class ResourceEvidenceTests(unittest.TestCase):
+ def samples(self,root,full=False):
+  samples=[]
+  for i in range(180 if full else 360):
+   row={'elapsed_seconds':i*(20 if full else 10),'rss_kib':1024,'open_fds':4}
+   if full:row['resources']=[{'worker':str(n),'pid':100+n,'rss_kib':1024,'fds':4} for n in range(4)]
+   samples.append(row)
+  self.save(root,samples);return samples
+ def save(self,root,samples):(root/'samples.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in samples))
+ def test_zero_or_missing_resource_evidence_cannot_pass_a_stable_growth_check(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);rows=self.samples(root);gate.verify_resource_observations(root)
+   for field in ['rss_kib','open_fds']:
+    changed=[row|{field:0} for row in rows];self.save(root,changed)
+    with self.assertRaisesRegex(ValueError,'Invalid capture'):gate.verify_resource_observations(root)
+   self.save(root,rows[:10])
+   with self.assertRaisesRegex(ValueError,'coverage'):gate.verify_resource_observations(root)
+ def test_all_four_full_process_workers_require_valid_observations(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);rows=self.samples(root,True);gate.verify_resource_observations(root,True)
+   for row in rows:row['resources']=row['resources'][:3]
+   self.save(root,rows)
+   with self.assertRaisesRegex(ValueError,'missing a worker'):gate.verify_resource_observations(root,True)

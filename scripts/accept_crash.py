@@ -2,9 +2,8 @@
 from pathlib import Path
 import argparse,hashlib,importlib.util,json,shlex,shutil,sys,tempfile,time
 BASE=Path(__file__).resolve().parents[1];sys.path.insert(0,str(BASE/'runtime'))
-from app_client import Client
-_client_source=(BASE/'runtime/app_client.py').read_text().replace("subprocess.Popen([str(binary),'app-server'", "subprocess.Popen(['/usr/bin/sandbox-exec','-p','(version 1)(allow default)(deny network-outbound (remote ip \"*:*\"))',str(binary),'app-server'")
-_client_namespace={};exec(compile(_client_source,'native_egress_blocked_app_client.py','exec'),_client_namespace);Client=_client_namespace['Client']
+from usage_exact import exact
+from acceptance_client import Client
 p=argparse.ArgumentParser();p.add_argument('--binary',type=Path,required=True);p.add_argument('--sdk',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--login-home',type=Path,default=Path.home()/'.codex');a=p.parse_args();binary=a.binary.resolve();out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
 home=Path(tempfile.mkdtemp(prefix='codex-r3-crash-',dir='/private/tmp'));home.chmod(0o700);(home/'config.toml').write_text('')
 reports=[{'version':'usage.v1','measurements':[{'metric':'render_duration','unit':'second','quantity':'0003.00000000000000000001'}],'vendor':{'unchanged':[None,False]}},None,{'version':'usage.v1','measurements':[{'metric':'render_duration','unit':'second','quantity':'0003.00000000000000000001'}],'vendor':{'unchanged':[None,False]}}]
@@ -50,7 +49,7 @@ try:
  while not flag.exists():
   if time.monotonic()>deadline:raise RuntimeError('Native journal was not confirmed before SIGKILL')
   time.sleep(.05)
- original=json.loads(flag.read_text());assert original['reports']==reports
+ original=json.loads(flag.read_text());assert exact(original['reports'],reports)
  ticket=Path(original['ticket']);receipt=Path(original['receipt']);shutil.copyfile(ticket,out/'prepared-ticket.json');shutil.copyfile(receipt,out/'native-receipt.json')
  client.close(kill=True);client=None
  spec=importlib.util.spec_from_file_location('recovery_sdk',out/'usage_reporter.py');sdk=importlib.util.module_from_spec(spec);spec.loader.exec_module(sdk)
@@ -62,7 +61,7 @@ try:
    page=client.rpc('thread/items/list',{'threadId':thread,'limit':2,**({'cursor':cursor} if cursor else {})});items.extend(v['item'] for v in page['data']);cursor=page.get('nextCursor')
    if not cursor:break
   calls=[v for v in items if v['type']=='commandExecution'];assert len(calls)==1,calls;item=calls[0]
-  assert item['usage']==reports and item['status']=='failed',item
+  assert exact(item['usage'],reports) and item['status']=='failed',item
   if item_id is not None:assert item['id']==item_id
   item_id=item['id'];assert sdk.recover(ticket)==2
   (out/f'recovered-{restart}.json').write_text(json.dumps(item,indent=2));client.close();client=None

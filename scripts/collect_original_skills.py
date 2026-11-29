@@ -7,6 +7,7 @@ import argparse,tempfile,atexit
 PROJECT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(PROJECT));sys.path.insert(0,str(PROJECT/'runtime'))
 import engine as e
 from original_skill_support import VIDEO_CONFIG
+from usage_exact import exact
 from app_client import Client
 p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--credential-file',type=Path,required=True);p.add_argument('--login-home',type=Path,default=Path.home()/'.codex');p.add_argument('--skills-root',type=Path,default=Path.home()/'.codex/skills');p.add_argument('--image-python',type=Path,required=True);p.add_argument('--confdir',type=Path,default=Path.home()/'.mitmproxy');p.add_argument('--upstream-proxy');p.add_argument('--prepare-only',action='store_true');a=p.parse_args()
 e.pins();BUILD,META,_=e.validate_build(a.build);BASE=e.fresh(a.out);HOME=Path(tempfile.mkdtemp(prefix='codex-original-home-',dir='/private/tmp'));HOME.chmod(0o700);atexit.register(shutil.rmtree,HOME,ignore_errors=True)
@@ -96,12 +97,12 @@ def run_skill(name,command,proxy):
   assert all(isinstance(m['quantity'],str) for m in report['measurements'])
   (out/'reported-usage.json').write_text(json.dumps(report,indent=2))
   eventitems=[v['params']['item'] for v in client.pending if v.get('method')=='item/completed' and v.get('params',{}).get('item',{}).get('id')==paid[0]['id']]
-  assert len(eventitems)==1;assert eventitems[0].get('usage')==paid[0].get('usage') and ('usage' in eventitems[0])==('usage' in paid[0])
+  assert len(eventitems)==1;assert exact(eventitems[0].get('usage'),paid[0].get('usage')) and ('usage' in eventitems[0])==('usage' in paid[0])
   (out/'generation-command-completed.json').write_text(json.dumps(eventitems[0],indent=2))
   client.close();client=None
   client=Client(ENTRY,HOME,out/'restarted',EXTRA,proxy=proxy,ca=CA);client.rpc('thread/resume',{'threadId':thread,'excludeTurns':True})
   restored=[x for x in pages() if x['id']==paid[0]['id']];assert len(restored)==1
-  assert restored[0].get('usage')==paid[0].get('usage') and ('usage' in restored[0])==('usage' in paid[0])
+  assert exact(restored[0].get('usage'),paid[0].get('usage')) and ('usage' in restored[0])==('usage' in paid[0])
   (out/'restored-command.json').write_text(json.dumps(restored[0],indent=2))
   saved=list((HOME/'sessions').rglob('*'+thread+'*.jsonl'));assert len(saved)==1;shutil.copyfile(saved[0],out/'saved-rollout.jsonl')
   result={'execution_passed':True,'started_at':float((out/'run-attempted').read_text()),'completed_at':time.time(),'skill':name,'skill_path':str(skill),'thread':thread,'item_id':paid[0]['id'],'skill_discovered_and_attached':True,'installed_patch_unchanged_during_call':True,'usage_field_present': 'usage' in paid[0],'usage':paid[0].get('usage'),'history_matches_after_restart':True,'usage_v1_exact_in_completed_event':True,'quantity_strings_unchanged':True}
@@ -122,7 +123,7 @@ if __name__=='__main__':
    deadline=time.monotonic()+15
    while not (BASE/'proxy-ready').exists():
     assert proc.poll() is None and time.monotonic()<deadline,'Capture proxy failed';time.sleep(.1)
-   imagecmd=[sys.executable,'-B',str(BASE/'launch_skill.py'),str(a.image_python.resolve()),'-B',str(SKILLS/'gpt-image/scripts/generate.py'),'--model','black-forest-labs/flux.2-klein-4b','-p','A single orange on a pale gray tabletop, clean studio photograph, no lettering. '+NONCE,'--size','1k','--quality','low','--format','png','-f',str(BASE/'gpt-image/generated.png')]
+   imagecmd=[sys.executable,'-B',str(BASE/'launch_skill.py'),str(a.image_python.expanduser().absolute()),'-B',str(SKILLS/'gpt-image/scripts/generate.py'),'--model','black-forest-labs/flux.2-klein-4b','-p','A single orange on a pale gray tabletop, clean studio photograph, no lettering. '+NONCE,'--size','1k','--quality','low','--format','png','-f',str(BASE/'gpt-image/generated.png')]
    results=[run_skill('gpt-image',imagecmd,proxy)]
    project=prepare_video()
    videocmd=[sys.executable,'-B',str(BASE/'launch_skill.py'),sys.executable,'-B',str(VIDEO/'workflow_engine.py'),'--project-dir',str(project),'resume','--max-paid-submissions','1','--timeout','900','--interval','4']

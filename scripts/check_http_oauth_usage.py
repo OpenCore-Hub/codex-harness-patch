@@ -6,6 +6,7 @@ import argparse,base64,hashlib,json,os,shutil,sys,tempfile,threading,urllib.pars
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'runtime'))
 from app_client import Client
+from usage_exact import exact
 source_parser=argparse.ArgumentParser(add_help=False);source_parser.add_argument('--source',type=Path,required=True);source_args,_=source_parser.parse_known_args();sys.path.insert(0,str(source_args.source.resolve()/'scripts/mcp_conformance'))
 from run_codex_compliance import AppServerClient,TEST_SERVER_NAME
 from codex_conformance_adapter import _oauth_login,_result_or_raise,_drive_headless_authorization
@@ -104,7 +105,7 @@ try:
   assert calls==['success','failure'] and not errors,(calls,errors)
   def verify():
    rows=client.rpc('thread/items/list',{'threadId':thread,'limit':100})['data'];items=[v['item'] for v in rows if v['item']['type']=='mcpToolCall'];assert len(items)==2,items
-   for item in items:assert item['usage']==expected,item
+   for item in items:assert exact(item['usage'],expected),item
    assert [v['status'] for v in items]==['completed','failed'],items
    return [v['id'] for v in items]
   ids=verify();client.close();client=None

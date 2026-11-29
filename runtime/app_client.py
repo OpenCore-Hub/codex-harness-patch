@@ -2,14 +2,14 @@
 from pathlib import Path
 import hashlib,json,os,queue,subprocess,threading,time
 class Client:
- def __init__(self,binary,home,out,extra=(),proxy=None,ca=None):
+ def __init__(self,binary,home,out,extra=(),proxy=None,ca=None,launch_prefix=()):
   self.out=Path(out);self.out.mkdir(parents=True,exist_ok=True);self.q=queue.Queue();self.seq=0;self.pending=[]
   self.events=(self.out/'events.jsonl').open('ab');self.err=(self.out/'stderr.log').open('ab')
   env=os.environ.copy();env['CODEX_HOME']=str(home)
   env['NO_PROXY']='localhost,127.0.0.1'
   if proxy:env.update(HTTPS_PROXY=proxy,HTTP_PROXY=proxy)
   if ca:env.update(CODEX_CA_CERTIFICATE=str(ca),SSL_CERT_FILE=str(ca))
-  self.process=subprocess.Popen([str(binary),'app-server','-c','features.plugins=false','-c','features.image_generation=false','-c','features.code_mode_only=false','-c','features.code_mode=false',*extra],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.err)
+  self.process=subprocess.Popen([*launch_prefix,str(binary),'app-server','-c','features.plugins=false','-c','features.image_generation=false','-c','features.code_mode_only=false','-c','features.code_mode=false',*extra],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.err)
   (self.out/'binary.json').write_text(json.dumps({'path':str(binary),'sha256':hashlib.file_digest(open(binary,'rb'),'sha256').hexdigest(),'pid':self.process.pid,'time':time.time()},indent=2))
   def read():
    for line in self.process.stdout:

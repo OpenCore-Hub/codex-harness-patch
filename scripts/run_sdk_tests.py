@@ -27,4 +27,4 @@ command=[node,str(jest),'--runInBand','--json','--outputFile='+str(out/'test-res
 start=time.time()
 with (out/'tests.log').open('wb') as log:proc=subprocess.run(command,cwd=root/'sdk/typescript',env=env,stdout=log,stderr=subprocess.STDOUT)
 sdk_source_binding.verify(root,source_binding)
-(out/'runner.json').write_text(json.dumps({'command':command,'exit_code':proc.returncode,'binary_sha256':hashlib.file_digest(binary.open('rb'),'sha256').hexdigest(),'seconds':time.time()-start,'python_executable':str(Path(sys.executable).resolve()),'source_binding':source_binding},indent=2));raise SystemExit(proc.returncode)
+(out/'runner.json').write_text(json.dumps({'command':command,'exit_code':proc.returncode,'binary_sha256':hashlib.file_digest(binary.open('rb'),'sha256').hexdigest(),'seconds':time.time()-start,'python_executable':str(Path(sys.executable).absolute()),'source_binding':source_binding},indent=2));raise SystemExit(proc.returncode)

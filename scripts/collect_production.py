@@ -5,12 +5,13 @@ Each invocation uses a new output directory. An interrupted invocation remains
 unqualified; its evidence is retained for diagnosis, never silently replayed.
 """
 from pathlib import Path
-import argparse,concurrent.futures,json,os,shutil,subprocess,sys,time
+import argparse,concurrent.futures,json,os,shutil,subprocess,sys,time,threading
 sys.dont_write_bytecode=True
 if sys.flags.optimize:raise SystemExit('Normal Python is required')
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 import engine as e
 import production_gate as gate
+from runtime.acceptance_process import run as run_process
 
 def commands(build,out,target,sdk_source=None,include_model=False,login_home=None):
  py=[sys.executable,'-B'];binary=build/'bin/codex';sdk=build/'check/source/sdk/python/src/openai_codex/usage_reporter.py'
@@ -40,12 +41,15 @@ def main():
  env=os.environ.copy();env['PYTHONPATH']=str(ROOT)+os.pathsep+str(ROOT/'tests');env['PYTHONDONTWRITEBYTECODE']='1'
  for key in list(env):
   if any(tag in key.upper() for tag in ('API_KEY','AUTH_TOKEN','ACCESS_TOKEN','PASSWORD','SECRET')):env.pop(key,None)
- cases=commands(build,out,a.target_dir.resolve(),a.sdk_source,a.include_auth_model_call,a.login_home)
+ cases=commands(build,out,a.target_dir.resolve(),a.sdk_source,a.include_auth_model_call,a.login_home);stop=threading.Event()
  def run(name):
   path=out/name if name.endswith('.log') else logs/(name+'.log')
   print('Starting '+name,flush=True)
-  with path.open('xb') as log:r=subprocess.run(cases[name],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT)
-  if r.returncode:raise RuntimeError(name+' failed; retained log: '+str(path))
+  timeout=4500 if name in ('soak','full-process-soak','continuous-process-hour') else 1200
+  try:
+   with path.open('xb') as log:code=run_process(cases[name],cwd=ROOT,env=env,log=log,timeout=timeout,stop=stop)
+   if code:raise RuntimeError(name+' failed; retained log: '+str(path))
+  except BaseException:stop.set();raise
   if name=='activation-tests.log':gate.verify_activation_tests(path.read_text())
   print('Completed '+name,flush=True)
  try:

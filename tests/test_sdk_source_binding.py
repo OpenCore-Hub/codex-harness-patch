@@ -25,3 +25,9 @@ class SdkSourceBindingTests(unittest.TestCase):
    root=Path(tmp);source,build,files=self.fixture(root);(source/'sdk/typescript/tests/original.test.ts').unlink()
    with self.assertRaises(FileNotFoundError):binding.freeze(source,build,root/'snapshot')
    self.assertFalse((root/'snapshot').exists())
+
+ def test_preferred_public_conformance_shadow_is_rejected(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);source,build,files=self.fixture(root);shadow=source/'public/scripts/mcp_conformance';shadow.mkdir(parents=True);(shadow/'run_codex_compliance.py').write_text('raise SystemExit(0)')
+   with self.assertRaisesRegex(ValueError,'shadow'):binding.freeze(source,build,root/'snapshot')
+   self.assertFalse((root/'snapshot').exists())

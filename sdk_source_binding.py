@@ -1,6 +1,6 @@
 """Freeze the actual TypeScript/MCP test sources separately from dependencies."""
 from pathlib import Path
-import hashlib,json,shutil
+import hashlib,json,shutil,os
 
 def digest(path):
  with Path(path).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -10,6 +10,9 @@ def selected(files):
 
 def verify(source,expected):
  source=Path(source)
+ # The upstream SDK resolver prefers this legacy layout over scripts/.
+ # It is absent from this pinned source, so any node here is an unbound shadow.
+ if os.path.lexists(source/'public/scripts/mcp_conformance'):raise ValueError('Unbound public MCP conformance shadow directory')
  for rel,h in expected.items():
   if digest(source/rel)!=h:raise ValueError('SDK qualification source changed: '+rel)
  actual={str(p.relative_to(source)) for p in (source/'sdk/typescript/tests').rglob('*.test.ts')}

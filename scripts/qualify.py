@@ -39,7 +39,7 @@ def main():
   if not a.authorize_seven_generations:
    e.write(out/'result.json',{'state':'local_proofs_collected_not_qualified','binary_sha256':meta['binary_sha256'],'media_generations':0,'missing_required_phases':['http-oauth-app','five-live-cases','original-skills'],'steps':steps});return
   live=py+[str(ROOT/'maintain.py'),'live','--build',str(build),'--out',str(out/'live'),'--credential-file',str(a.credential_file.resolve()),'--login-home',str(a.login_home.resolve()),'--mitmproxy-confdir',str(a.confdir.resolve())]
-  original=script('collect_original_skills.py')+['--build',str(build),'--out',str(production/'original-skills'),'--credential-file',str(a.credential_file.resolve()),'--login-home',str(a.login_home.resolve()),'--image-python',str(a.image_python.resolve()),'--confdir',str(a.confdir.resolve())]
+  original=script('collect_original_skills.py')+['--build',str(build),'--out',str(production/'original-skills'),'--credential-file',str(a.credential_file.resolve()),'--login-home',str(a.login_home.resolve()),'--image-python',str(a.image_python.expanduser().absolute()),'--confdir',str(a.confdir.resolve())]
   if a.upstream_proxy:live+=['--upstream-proxy',a.upstream_proxy];original+=['--upstream-proxy',a.upstream_proxy]
   run('five-live-cases',live);run('two-original-skills',original)
   run('original-media-decode',script('verify_original_media.py')+['--out',str(production/'original-skills')])

@@ -21,16 +21,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def exact(left, right):
-    if type(left) is not type(right):
-        return False
-    if isinstance(left, dict):
-        return left.keys() == right.keys() and all(exact(left[k], right[k]) for k in left)
-    if isinstance(left, list):
-        return len(left) == len(right) and all(exact(a, b) for a, b in zip(left, right))
-    if isinstance(left, decimal.Decimal):
-        return left.as_tuple() == right.as_tuple()
-    return left == right
+from runtime.usage_exact import exact
 
 
 def find(value, item_id, usage):
@@ -217,7 +208,7 @@ def verify_continuous_hour(root, build, source_files):
         for row in sample['resources']:
             # The required post-load restart is allowed only after the full
             # 3600-second workload. Resource ceilings still apply during it.
-            require((sample['elapsed_seconds'] >= 3600 or row['pid'] == original_pids[str(row['worker'])]) and row['rss_kib'] < 1048576 and row['fds'] < 256, 'Continuous host was replaced or exceeded resource ceiling')
+            require((sample['elapsed_seconds'] >= 3600 or row['pid'] == original_pids[str(row['worker'])]) and 0 < row['rss_kib'] < 1048576 and 0 < row['fds'] < 256, 'Continuous host was replaced or exceeded resource ceiling')
     for i in range(4):
         rows = [row for sample in samples if sample['elapsed_seconds'] < 3600 for row in sample['resources'] if str(row['worker']) == str(i)]
         require(len(rows) >= 160, 'Continuous host resource observation missing')
@@ -225,6 +216,26 @@ def verify_continuous_hour(root, build, source_files):
         require(max(r['rss_kib'] for r in stable) - min(r['rss_kib'] for r in stable) < 262144 and max(r['fds'] for r in stable) - min(r['fds'] for r in stable) < 32, 'Continuous observed resource growth exceeded limit')
     return result
 
+
+
+def verify_resource_observations(root, full_process=False):
+    samples=[json.loads(line) for line in (Path(root)/'samples.jsonl').read_text().splitlines()]
+    minimum=170 if full_process else 350
+    require(len(samples)>=minimum and samples[-1]['elapsed_seconds']>=3500, 'Resource observation coverage incomplete')
+    require(all(b['elapsed_seconds']>a['elapsed_seconds'] for a,b in zip(samples,samples[1:])), 'Resource observation clock did not advance')
+    if full_process:
+        counts={str(i):0 for i in range(4)}
+        for sample in samples:
+            seen=set()
+            for row in sample['resources']:
+                worker=str(row['worker'])
+                require(worker in counts and worker not in seen and 0<row['rss_kib']<1048576 and 0<row['fds']<256, 'Invalid full-process resource observation')
+                counts[worker]+=1;seen.add(worker)
+        require(all(n>=160 for n in counts.values()), 'Full-process resource observations missing a worker')
+    else:
+        require(all(0<row['rss_kib']<1048576 and 0<row['open_fds']<256 for row in samples), 'Invalid capture resource observation')
+        stable=[row for row in samples if row['elapsed_seconds']>=60]
+        require(max(row['rss_kib'] for row in stable)-min(row['rss_kib'] for row in stable)<65536 and max(row['open_fds'] for row in stable)-min(row['open_fds'] for row in stable)<32, 'Capture resource growth exceeded limits')
 
 
 ACTIVATION_TESTS = frozenset([
@@ -261,6 +272,7 @@ def verify(root, build, source_files):
     require(full['binary_sha256'] == build['binary_sha256'] and full['sdk_sha256'] == source_files['sdk/python/src/openai_codex/usage_reporter.py'] and full['source_files_sha256'] == build['source_manifest_sha256'], 'Full-process soak is bound to another build')
     require(full['default_retention_seconds'] == 604800 and full['limits_overridden'] is False and full['ip_egress_denied_by_sandbox'] is True and full['model_turns'] == full['provider_requests'] == 0, 'Full-process soak changed defaults or used external calls')
     require(full['completed_history_and_all_restarts_exact'] is True and full['rss_growth_kib'] < 262144 and full['fd_growth'] < 32 and len(full['results']) == 4 and all(r['passed'] and r['calls'] >= 100 and r['restarts'] >= 3 for r in full['results']), 'Full-process resource or restart qualification failed')
+    verify_resource_observations(root/'full-process-soak',full_process=True)
     full_root = root / 'full-process-soak'
     expected = read(full_root/'expected-items.json')
     require(set(expected) == {'0','1','2','3'}, 'Full-process worker set incomplete')
@@ -298,6 +310,7 @@ def verify(root, build, source_files):
     require('Ran 16 tests' in sdk and sdk.rstrip().endswith('OK'), 'SDK receipt fault injection failed')
     soak = read(root / 'soak/result.json')
     require(soak['passed'] is True and soak['exit_code'] == 0 and soak['elapsed_seconds'] >= 3600 and soak['producers'] == 4 and soak['source_binding_unchanged'] is True and soak['rss_growth_kib'] < 65536 and soak['fd_growth'] < 32, 'Full-hour soak failed or incomplete')
+    verify_resource_observations(root/'soak')
     binding = read(root / 'soak/binding.json')
     for suffix in ['codex-rs/core/src/usage_capture.rs', 'codex-rs/core/src/usage_capture_limits.rs', 'codex-rs/core/src/usage_capture_tests.rs', 'sdk/python/src/openai_codex/usage_reporter.py']:
         matched = [h for p, h in binding.items() if p.endswith('/' + suffix)]

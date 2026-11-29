@@ -3,16 +3,16 @@ from pathlib import Path
 import argparse,concurrent.futures,hashlib,json,os,shlex,subprocess,sys,threading,time,traceback
 sys.dont_write_bytecode=True
 w=Path(__file__).resolve().parents[1];sys.path.insert(0,str(w/'runtime'))
-# Only the test launcher is wrapped. The product and acceptance assertions are unchanged.
-source=(w/'runtime/app_client.py').read_text().replace("subprocess.Popen([str(binary),'app-server'","subprocess.Popen(['/usr/bin/sandbox-exec','-p','(version 1)(allow default)(deny network-outbound (remote ip \\\"*:*\\\"))',str(binary),'app-server'")
-namespace={};exec(compile(source,'egress_blocked_app_client.py','exec'),namespace);Client=namespace['Client']
+from usage_exact import exact
+from acceptance_client import Client
+from process_resources import observe,active_worker
 p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--seconds',type=int,default=3600);p.add_argument('--restart-seconds',type=int,default=900);a=p.parse_args()
 assert a.seconds>=3600,'Full qualification requires an actual hour'
 assert a.restart_seconds>=900,'Recovery cadence may not replace the long workload'
 if not (a.build/'build.json').is_file():raise SystemExit('A completed current build is required')
 out=a.out.resolve();out.mkdir(exist_ok=False);home=out/'home';home.mkdir();assert not (home/'usage-limits.json').exists()
 meta=json.loads((a.build/'build.json').read_text());binary=(a.build/'bin/codex').resolve();sdk=(a.build/'check/source/sdk/python/src/openai_codex/usage_reporter.py').resolve();sha=lambda p:hashlib.file_digest(p.open('rb'),'sha256').hexdigest();assert sha(binary)==meta['binary_sha256']
-(out/'observer-executed.py').write_bytes(Path(__file__).read_bytes());(out/'app-client-executed.py').write_text(source)
+(out/'observer-executed.py').write_bytes(Path(__file__).read_bytes());(out/'app-client-executed.py').write_bytes((w/'runtime/acceptance_client.py').read_bytes())
 producer=out/'producer.py';producer.write_text('''import json,os,sys,tempfile
 sys.dont_write_bytecode=True
 channel=sys.argv[1];reports=json.loads(sys.argv[2]);tempfile.tempdir=sys.argv[4]
@@ -53,16 +53,18 @@ def worker(index):
    c.rpc('thread/shellCommand',{'threadId':thread,'command':shlex.join([sys.executable,'-B',str(producer),channel,json.dumps(reports,ensure_ascii=False),str(sdk.parent),str(home),'noisy' if iteration%20==0 else 'quiet']),'timeoutMs':30000})
    done=c.wait(lambda v:v.get('method')=='turn/completed',timeout=60);assert done['params']['turn']['status']=='completed'
    item=next(v['params']['item'] for v in reversed(c.pending) if v.get('method')=='item/completed' and v.get('params',{}).get('item',{}).get('type')=='commandExecution')
-   assert item['exitCode']==0 and item['usage']==reports,{'worker':index,'iteration':iteration,'item':item}
-   latest=c.rpc('thread/items/list',{'threadId':thread,'limit':2,'sortDirection':'desc'});saved=next(v['item'] for v in latest['data'] if v['item']['id']==item['id']);assert saved['usage']==reports
+   assert item['exitCode']==0 and exact(item['usage'],reports),{'worker':index,'iteration':iteration,'item':item}
+   latest=c.rpc('thread/items/list',{'threadId':thread,'limit':2,'sortDirection':'desc'});saved=next(v['item'] for v in latest['data'] if v['item']['id']==item['id']);assert exact(saved['usage'],reports)
    own[item['id']]=reports;c.pending.clear();iteration+=1
    with guard:status[index].update(calls=iteration,reports=iteration*4)
    if time.monotonic()>=next_restart:
+    with guard:status[index]['running']=False
     c.close(kill=index==0 and restarts==0);restarts+=1;connect();c.rpc('thread/resume',{'threadId':thread,'excludeTurns':True})
-    restored=current_history(c,thread);assert set(restored)==set(own) and all(restored[k]['usage']==v for k,v in own.items());c.pending.clear();next_restart+=a.restart_seconds
+    restored=current_history(c,thread);assert set(restored)==set(own) and all(exact(restored[k]['usage'],v) for k,v in own.items());c.pending.clear();next_restart+=a.restart_seconds
    stop.wait(max(0,5-(time.monotonic()-cycle)))
+  with guard:status[index]['running']=False
   c.close();restarts+=1;connect();c.rpc('thread/resume',{'threadId':thread,'excludeTurns':True});restored=current_history(c,thread)
-  assert set(restored)==set(own) and all(restored[k]['usage']==v for k,v in own.items());c.pending.clear()
+  assert set(restored)==set(own) and all(exact(restored[k]['usage'],v) for k,v in own.items());c.pending.clear()
   with guard:expected[str(index)]={'thread':thread,'items':own};status[index].update(passed=True,running=False)
   return {'worker':index,'passed':True,'calls':iteration,'reports':iteration*4,'restarts':restarts}
  except BaseException:
@@ -79,12 +81,13 @@ def monitor():
   for worker_id,s in snapshot.items():
    if not s.get('running'):continue
    try:
-    pid=s['pid'];rss=int(subprocess.check_output(['/bin/ps','-p',str(pid),'-o','rss='],text=True).strip());fd=subprocess.run(['/usr/sbin/lsof','-p',str(pid),'-F','f'],capture_output=True,text=True)
-    if fd.returncode!=0:continue
-    descriptors=sum(v[1:].isdigit() for v in fd.stdout.splitlines() if v.startswith('f'))
+    pid=s['pid'];observed=observe(pid);rss=observed['rss_kib'];descriptors=observed['fds']
     assert rss<1024*1024 and descriptors<256,(rss,descriptors)
     resource.append({'worker':worker_id,'pid':pid,'rss_kib':rss,'fds':descriptors})
-   except (ValueError,subprocess.CalledProcessError,ProcessLookupError):continue
+   except (ValueError,subprocess.CalledProcessError,ProcessLookupError):
+    # A restart can retire this PID. Otherwise missing observations fail closed.
+    with guard:still_active=active_worker(status,worker_id,pid)
+    if still_active:raise
   spool=home/'usage-spool';files=list(spool.rglob('*')) if spool.exists() else [];size=0
   for entry in files:
    try:

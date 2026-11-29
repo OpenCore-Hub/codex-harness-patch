@@ -2,7 +2,8 @@
 from pathlib import Path
 import argparse,hashlib,http.server,json,shlex,sys,threading,uuid
 sys.dont_write_bytecode=True
-w=Path(__file__).resolve().parents[1];sys.path.insert(0,str(w/'runtime'));from app_client import Client
+w=Path(__file__).resolve().parents[1];sys.path.insert(0,str(w/'runtime'));from usage_exact import exact
+from app_client import Client
 p=argparse.ArgumentParser();p.add_argument('--binary',type=Path,required=True);p.add_argument('--sdk',type=Path,required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args();out=a.out.resolve();out.mkdir(exist_ok=False)
 # Same real producer used by the red/green shell probe, never captured responses.
 producer=out/'producer.py';producer.write_text('''import json,sys,os,tempfile
@@ -36,9 +37,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
   events.append({'type':'response.completed','response':{'id':rid,'usage':{'input_tokens':1,'output_tokens':1,'total_tokens':2}}})
   data=''.join('event: '+v['type']+'\ndata: '+json.dumps(v)+'\n\n' for v in events).encode();self.send_response(200);self.send_header('Content-Type','text/event-stream');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler);host=threading.Thread(target=server.serve_forever,daemon=True);host.start();url=f'http://127.0.0.1:{server.server_port}/v1'
-profile='(version 1)(allow default)(deny network-outbound (remote ip "*:*"))(allow network-outbound (remote ip "localhost:'+str(server.server_port)+'"))'
-client_source=(w/'runtime/app_client.py').read_text().replace("subprocess.Popen([str(binary),'app-server'", "subprocess.Popen(['/usr/bin/sandbox-exec','-p',"+repr(profile)+",str(binary),'app-server'")
-namespace={};exec(compile(client_source,'loopback_only_app_client.py','exec'),namespace);Client=namespace['Client'];(out/'app-client-executed.py').write_text(client_source)
+from acceptance_client import Client as GuardedClient
+def Client(*args,**kwargs):return GuardedClient(*args,loopback_port=server.server_port,**kwargs)
+(out/'app-client-executed.py').write_bytes((w/'runtime/acceptance_client.py').read_bytes())
 expected=[{'version':'usage.v1','measurements':[{'metric':str(i),'unit':'秒','quantity':'0001.00000000000000001'}],'future':[None,False]} for i in range(3)]
 results=[];c=None
 try:
@@ -55,11 +56,11 @@ try:
     # Unified process finalization can notify after turn/completed. Await the
     # exact turn's terminal command event, never a pending item from another turn.
     terminal=c.wait(lambda v:v.get('method')=='item/completed' and v.get('params',{}).get('turnId')==turn and v.get('params',{}).get('item',{}).get('type')=='commandExecution',timeout=120);item=terminal['params']['item']
-    row={'snapshot_enabled':snapshot,'tty':tty,'channel':channel,'turn_status':done['params']['turn']['status'],'item':item,'passed':item is not None and item.get('exitCode')==0 and item.get('usage')==expected and done['params']['turn']['status']=='completed'};results.append(row)
+    row={'snapshot_enabled':snapshot,'tty':tty,'channel':channel,'turn_status':done['params']['turn']['status'],'item':item,'passed':item is not None and item.get('exitCode')==0 and exact(item.get('usage'),expected) and done['params']['turn']['status']=='completed'};results.append(row)
     if item:saved.append(item)
     c.pending.clear()
   c.close();c=None;c=Client(a.binary.resolve(),home,out/('restart-'+str(snapshot)),extra);c.rpc('thread/resume',{'threadId':thread,'excludeTurns':True});page=c.rpc('thread/items/list',{'threadId':thread,'limit':100});history={v['item']['id']:v['item'] for v in page['data']}
-  for item in saved:assert history[item['id']].get('usage')==item.get('usage')
+  for item in saved:assert exact(history[item['id']].get('usage'),item.get('usage'))
   c.close();c=None
  result={'passed':len(results)==12 and all(v['passed'] for v in results),'binary_sha256':hashlib.file_digest(a.binary.open('rb'),'sha256').hexdigest(),'sdk_sha256':hashlib.file_digest(a.sdk.open('rb'),'sha256').hexdigest(),'real_model_calls':0,'network_egress':'only the exact loopback fixture port allowed','provider_generation_requests':0,'loopback_fixture_requests':len(state['requests']),'history_restart_exact':True,'expected':expected,'results':results};(out/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');(out/'fixture-requests.json').write_text(json.dumps(state['requests'],ensure_ascii=False,indent=2)+'\n');print(json.dumps({'passed':result['passed'],'cases':[{'snapshot':v['snapshot_enabled'],'tty':v['tty'],'channel':v['channel'],'observed_reports':len((v['item'] or {}).get('usage') or []),'passed':v['passed']} for v in results]}));raise SystemExit(0 if result['passed'] else 1)
 finally:

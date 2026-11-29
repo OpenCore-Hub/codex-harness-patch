@@ -1,5 +1,7 @@
 from pathlib import Path
-import hashlib,json,os,subprocess,time
+import hashlib,json,os,subprocess,time,sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'runtime'))
+from process_resources import observe
 import argparse
 p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--capture-module',type=Path,required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args()
 out=a.out.resolve();out.mkdir(exist_ok=False);tmp=out/'tmp';tmp.mkdir(mode=0o700)
@@ -17,14 +19,16 @@ with (out/'test.log').open('wb') as log:
    if 'panicked' in (out/'test.log').read_text():
     subprocess.run(['/usr/bin/sample',str(child.pid),'1','-file',str(out/'panic.sample.txt')],capture_output=True,timeout=10)
     child.terminate();break
-   ps=subprocess.run(['/bin/ps','-p',str(child.pid),'-o','rss='],capture_output=True,text=True)
-   fd=subprocess.run(['/usr/sbin/lsof','-a','-p',str(child.pid),'-Ff'],capture_output=True,text=True)
+   try:resource=observe(child.pid)
+   except ValueError:
+    if child.poll() is not None:break
+    child.terminate();child.wait(timeout=10);raise
    paths=[p for p in tmp.rglob('*') if p.is_file()]
    retained=0
    for path in paths:
     try:retained+=path.stat().st_size
     except FileNotFoundError:pass
-   row={'elapsed_seconds':round(time.monotonic()-start,3),'rss_kib':int(ps.stdout.strip() or 0),'open_fds':sum(line.startswith('f') for line in fd.stdout.splitlines()),'retained_bytes':retained,'retained_files':len(paths)}
+   row={'elapsed_seconds':round(time.monotonic()-start,3),'rss_kib':resource['rss_kib'],'open_fds':resource['fds'],'retained_bytes':retained,'retained_files':len(paths)}
    samples.append(row);stream.write(json.dumps(row)+'\n');stream.flush();os.fsync(stream.fileno())
    time.sleep(10)
  elapsed=time.monotonic()-start;code=child.wait()
