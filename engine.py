@@ -67,13 +67,34 @@ def tree_manifest(source):
  return {str(p.relative_to(source)):digest(p) for p in sorted(source.rglob('*')) if p.is_file()}
 
 def verified_source(expected,manifest,actual):
- actual=Path(actual).resolve()
- for rel,h in manifest.items():need((actual/rel).is_file() and digest(actual/rel)==h,'SOURCE_CHANGED','Cached build source differs from checked source',path=rel)
- extra=[]
- for p in actual.rglob('*'):
-  if p.is_file() and (p.suffix=='.rs' or p.name in ['Cargo.toml','Cargo.lock','config.toml','config','rust-toolchain','rust-toolchain.toml']):
-   if str(p.relative_to(actual)) not in manifest and not any(x in p.relative_to(actual).parts for x in ['target','.git','node_modules','.venv']):extra.append(str(p.relative_to(actual)))
- need(not extra,'EXTRA_BUILD_INPUT','Untracked Rust/build configuration inputs in cached source',paths=extra[:30]);return actual
+ actual=Path(actual).resolve();expected=Path(expected).resolve()
+ # No suffix allowlist: build scripts can consume proto, include and hidden files.
+ entries={str(p.relative_to(actual)) for p in actual.rglob('*') if p.is_file() or p.is_symlink()}
+ extra=sorted(entries-set(manifest))
+ need(not extra,'EXTRA_BUILD_INPUT','Untracked inputs in cached source',paths=extra[:30])
+ for rel,h in manifest.items():
+  path=actual/rel;original=expected/rel
+  need(path.is_file() and digest(path)==h,'SOURCE_CHANGED','Cached build source differs from checked source',path=rel)
+  need(path.is_symlink()==original.is_symlink() and (not path.is_symlink() or path.readlink()==original.readlink()),'SOURCE_CHANGED','Cached source link differs from checked source',path=rel)
+  need(path.stat().st_mode&0o111==original.stat().st_mode&0o111,'SOURCE_CHANGED','Cached source executable mode differs',path=rel)
+ return actual
+
+def cargo_executables(log,target):
+ # Cargo reports the executable actually produced, including configured triples.
+ # Never infer output paths from a reusable target directory's stale contents.
+ target=Path(target).resolve();found={name:set() for name in ['codex','codex-code-mode-host']}
+ with Path(log).open() as stream:
+  for line in stream:
+   try:record=json.loads(line)
+   except ValueError:continue
+   if not isinstance(record,dict) or record.get('reason')!='compiler-artifact':continue
+   artifact=record.get('target',{});name=artifact.get('name')
+   if name in found and artifact.get('kind')==['bin'] and record.get('executable'):
+    path=Path(record['executable'])
+    need(path.is_absolute() and path.resolve().is_relative_to(target) and path.is_file() and not path.is_symlink() and os.access(path,os.X_OK),'BUILD_OUTPUT_INVALID','Cargo executable must be an executable file inside this target directory',name=name,path=str(path))
+    found[name].add(path.resolve())
+ need(all(len(paths)==1 for paths in found.values()),'BUILD_OUTPUT_MISSING_OR_AMBIGUOUS','Cargo must report exactly one executable per shipped binary',outputs={k:sorted(map(str,v)) for k,v in found.items()})
+ return {name:next(iter(paths)) for name,paths in found.items()}
 
 def test_counts(text):
  need('test result: FAILED.' not in text,'EMPTY_OR_FAILED_TEST_SUITE','A failed test suite cannot be hidden by another passing result')
@@ -220,9 +241,9 @@ def build(adapter,out,target_dir=None,cached_source=None,offline=False,jobs=4,so
  run('metadata',['metadata','--no-deps','--format-version','1']);tests=[]
  for t in a['tests']:
   log=run(t['role'],t['args']);tests.append({'role':t['role'],'args':t['args'],'log':str(log.relative_to(out)),'sha256':digest(log),**test_counts(log.read_text())})
- log=run('cli-build',a['build_args']);verified_source(out/'check/source',files,source);bindir=out/'bin';bindir.mkdir();# CLI and helper are both compiled by the same pinned Cargo recipe.
+ log=run('cli-build',a['build_args']+['--message-format=json-render-diagnostics']);executables=cargo_executables(log,target);verified_source(out/'check/source',files,source);bindir=out/'bin';bindir.mkdir();# CLI and helper are both compiled by the same pinned Cargo recipe.
  for name in ['codex','codex-code-mode-host']:
-  shutil.copy2(target/'release'/name,bindir/name);(bindir/name).chmod(0o755)
+  shutil.copy2(executables[name],bindir/name);(bindir/name).chmod(0o755)
  need(platform.system()=='Darwin' and platform.machine()=='arm64','UNSUPPORTED_PLATFORM','Only the current macOS arm64 release is maintained')
  for name in ['codex','codex-code-mode-host']:
   r=command(['codesign','--force','--sign','-',bindir/name]);need(r.returncode==0,'SIGNING_FAILED','Cannot ad-hoc sign source-built executable',name=name)

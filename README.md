@@ -1,6 +1,6 @@
 # codex-harness-patch
 
-以官方 Codex 版本维护 Harness usage 补丁。当前唯一发行 tag 为 **`codex-patch-0.172.0`**，固定官方提交 `3d86e43b075adeba2193ec5c22ac92f55afd82e6`。维护工具与 patch 使用同一发行身份，不使用独立工具版本或 R 编号。
+以官方 Codex 版本维护 Harness usage 补丁。当前源码补丁发行 tag 为 **`codex-patch-0.172.0-20261129`**，固定官方提交 `3d86e43b075adeba2193ec5c22ac92f55afd82e6`。维护工具与 patch 使用同一发行身份，不使用独立工具版本或 R 编号。
 
 仓库只包含维护工具源码、完整 patch、官方源码归档、SDK 源码、安装模板和回归程序。**不包含 CLI/helper 二进制、构建缓存、真实调用记录或历史验收证据，也不携带任何二进制生产资格。** 上游源码包是固定校验的官方源代码归档，不是预编译发行包。
 
@@ -11,7 +11,7 @@
 ```sh
 git clone https://github.com/OpenCore-Hub/codex-harness-patch.git
 cd codex-harness-patch
-git checkout codex-patch-0.172.0
+git checkout codex-patch-0.172.0-20261129
 rustup toolchain install 1.99.1
 python3 -B verify_release.py
 
@@ -24,7 +24,7 @@ python3 -B scripts/build_and_test.py --source-mode git --out /tmp/codex-patch-gi
 
 产物在指定目录的 `build/bin/codex` 和 `build/bin/codex-code-mode-host`；新生成的日志和验收记录也只写入该外部目录。单独运行 `maintain.py build --out /tmp/native-build` 时，产物位于 `/tmp/native-build/bin/`。CLI 和 helper 都由同一次 pinned Cargo recipe 从源码编译，不复制机器上已有二进制。
 
-`--source-mode bundled` 默认使用 `source/source.tar.gz`；`git` 首次浅克隆裸仓库，之后 fetch 固定提交，使用独立缓存锁。Git 源码的路径、字节、执行权限和链接须与随包归档一致。两种模式都需要归档作为信任锚。`--git-cache` 可指定外部缓存；网络失败明确退出，不静默切换来源。`--offline` 仅用于依赖缓存齐备的 bundled 模式。helper 的 V8 静态依赖按官方 `setup-rusty-v8` 流程自动获取：校验固定源码中的 manifest SHA256，再校验 archive/binding 两个资产。依赖缓存默认位于 `~/.cache/codex-harness-patch/dependencies`，可用 `CODEX_HARNESS_DEPENDENCY_CACHE` 指定外部目录；这些上游构建依赖不进入本仓库。离线构建要求该缓存也已准备好。`--target-dir`、`--verified-source` 可复用外部缓存，但源码必须通过逐文件校验。
+`--source-mode bundled` 默认使用 `source/source.tar.gz`；`git` 首次浅克隆裸仓库，之后 fetch 固定提交，使用独立缓存锁。Git 源码的路径、字节、执行权限和链接须与随包归档一致。两种模式都需要归档作为信任锚。`--git-cache` 可指定外部缓存；网络失败明确退出，不静默切换来源。`--offline` 仅用于依赖缓存齐备的 bundled 模式。helper 的 V8 静态依赖按官方 `setup-rusty-v8` 流程自动获取：校验固定源码中的 manifest SHA256，再校验 archive/binding 两个资产。依赖缓存默认位于 `~/.cache/codex-harness-patch/dependencies`，可用 `CODEX_HARNESS_DEPENDENCY_CACHE` 指定外部目录；这些上游构建依赖不进入本仓库。离线构建要求该缓存也已准备好。`--target-dir`、`--verified-source` 可复用外部缓存，但缓存源码须与已验证源码保持完整文件集合、内容、链接和执行权限一致；不忽略新增的 proto、include、隐藏文件或目录下的输入。编译产物从本次 Cargo JSON 消息读取实际 executable 路径，支持配置 target triple，不按旧缓存路径猜测。
 
 ## 回归与自动化
 
@@ -42,7 +42,7 @@ GitHub `Source regression` 在 push、PR 和 tag 上自动执行维护回归及�
 
 外部报告完全透传：`usage.v1`、quantity 字符串、未知字段、null、数组和独立重复上报保持原值；不推算单位、token、费用或预算。内置 imagegen 保留供应商原始 usage。支持 `CODEX_EXTERNAL_MODEL_USAGE_V1=` stdout/stderr marker、MCP 工具结果以及 `sdk/usage_reporter.py` 的本地 socket ACK/恢复。MCP 服务进程普通 stderr 不视为工具结果。
 
-本地构建和回归通过不授予生产资格，也不会替换默认 Codex。发布/安装仍要求同一精确构建的五项真实调用、两个原始 Skill、长稳、故障注入、HTTP/OAuth 和完整生产证据。证据必须新产生并放在仓库外；历史证据不能继承。
+本地构建和回归通过不授予生产资格，也不会替换默认 Codex。维护工具的正式发布/安装仍要求同一精确构建的五项真实调用、两个原始 Skill、长稳、故障注入、HTTP/OAuth 和完整生产证据。证据必须新产生并放在仓库外；历史证据不能继承。
 
 ```sh
 python3 -B maintain.py live --build /tmp/codex-patch-build/build \
@@ -54,7 +54,9 @@ python3 -B maintain.py promote --build /tmp/codex-patch-build/build \
 python3 -B maintain.py install --build /tmp/codex-patch-build/build
 ```
 
-运行时登记默认在 `~/.local/state/codex-harness-patch/codex-patch-0.172.0/latest`，可通过 `CODEX_HARNESS_STATE` 指定外部根目录。发布与安装保留内核锁、持久化事务恢复、精确哈希和历史 profile 隔离。仓库里没有登记时，detect/install 明确报告未取得资格，不读取旧维护项目作为兼容回退。
+运行时登记默认在 `~/.local/state/codex-harness-patch/codex-patch-0.172.0-20261129/latest`，可通过 `CODEX_HARNESS_STATE` 指定外部根目录。发布与安装保留内核锁、持久化事务恢复、精确哈希和历史 profile 隔离。独立包安装模板还会在复制、重装和激活前检查 CLI/helper 的执行权限。独立模板只验证包完整性与本地部署，不替代维护工具的生产资格门禁。
+
+仓库里没有登记时，detect/install 明确报告未取得资格，不读取旧维护项目作为兼容回退。
 
 ## 后续维护
 

@@ -88,9 +88,9 @@ class Gates(unittest.TestCase):
  def test_cache_parent_named_target_does_not_hide_extra_source(self):
   source=self.root/'target/source';(source/'codex-rs').mkdir(parents=True);(source/'codex-rs/untracked.rs').write_text('untracked')
   self.fails('EXTRA_BUILD_INPUT',e.verified_source,self.root,{},source)
- def test_actual_cargo_output_directory_is_not_a_source_input(self):
+ def test_in_source_target_directory_cannot_hide_unverified_input(self):
   source=self.root/'source';(source/'codex-rs/target').mkdir(parents=True);(source/'codex-rs/target/generated.rs').write_text('generated build output')
-  self.assertEqual(e.verified_source(self.root,{},source),source.resolve())
+  self.fails('EXTRA_BUILD_INPUT',e.verified_source,self.root,{},source)
  def live_fixture(self):
   out=self.root/'live';out.mkdir();b={'binary_sha256':'build-hash'};session='fresh';steps=[]
   for case in e.CASES:

@@ -1,6 +1,6 @@
 {
   "project": "codex-harness-patch",
-  "release_tag": "codex-patch-0.172.0",
+  "release_tag": "codex-patch-0.172.0-20261129",
   "codex_version": "0.172.0",
   "policy": "latest_only",
   "distribution": "source_only",

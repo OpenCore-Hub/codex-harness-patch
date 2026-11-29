@@ -16,7 +16,9 @@ spec=importlib.util.spec_from_file_location('release_installer',ROOT/'templates/
 
 
 def package(path, release):
- path.mkdir();(path/'bin').mkdir();(path/'bin/codex').write_text(release)
+ path.mkdir();(path/'bin/macos-arm64').mkdir(parents=True)
+ for name in ['codex','codex-code-mode-host']:
+  native=path/'bin/macos-arm64'/name;native.write_text(release);native.chmod(0o755)
  (path/'launch_release.py').write_text('new-launcher')
  identity=provenance(path,release)
  files=[{'path':str(p.relative_to(path)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size} for p in path.rglob('*') if p.is_file()]
@@ -91,3 +93,18 @@ class ActivationTransactions(unittest.TestCase):
    for process in processes:process.join(10);self.assertEqual(process.exitcode,0)
    self.assertEqual(os.readlink(root/'current'),'releases/0.172.0-usage-v1-r2');self.assertEqual(list((root/'releases').glob('.stage-*')),[])
    self.assertEqual(len(list((root/'releases').iterdir())),1)
+
+ def test_missing_execute_bit_is_rejected_before_install_and_activation(self):
+  for name in ['codex','codex-code-mode-host']:
+   with self.subTest(name=name),tempfile.TemporaryDirectory() as tmp:
+    base=Path(tmp);root=base/'deployment';root.mkdir();new=package(base/'new','test-release')
+    native=new/'bin/macos-arm64'/name;native.chmod(0o644)
+    with self.assertRaisesRegex(RuntimeError,'executable'):installer.install(root,new)
+    self.assertFalse((root/'current').exists());self.assertFalse((root/'releases/test-release').exists())
+
+ def test_installed_permission_loss_is_rejected_before_activation(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   base=Path(tmp);root=base/'deployment';root.mkdir();new=package(base/'new','test-release');installer.install(root,new)
+   native=root/'releases/test-release/bin/macos-arm64/codex';native.chmod(0o444)
+   with self.assertRaisesRegex(RuntimeError,'executable'):installer.activate(root,'test-release',base/'empty')
+   self.assertFalse((root/'current').exists())

@@ -27,6 +27,9 @@ def verify(package):
   if not path.is_relative_to(package.resolve()) or not path.is_file():raise RuntimeError('Invalid release path')
   if path.stat().st_size!=row['bytes'] or digest(path)!=row['sha256']:raise RuntimeError('Release hash mismatch: '+row['path'])
  release_provenance.verify(package,manifest)
+ for name in ['codex','codex-code-mode-host']:
+  path=package/'bin/macos-arm64'/name
+  if not path.is_file() or not os.access(path,os.X_OK):raise RuntimeError('Release binary is not executable: '+name)
  return manifest
 
 def sync_dir(path):

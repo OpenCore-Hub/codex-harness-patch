@@ -1,5 +1,5 @@
 {
-  "release_id": "codex-patch-0.172.0",
+  "release_id": "codex-patch-0.172.0-20261129",
   "version": "0.172.0",
   "base_commit": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
   "rust_toolchain": "1.99.1",
