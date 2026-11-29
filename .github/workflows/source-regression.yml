@@ -1,0 +1,32 @@
+name: Source regression
+on:
+  push:
+    branches: [main]
+    tags: ['codex-patch-*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: macos-15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        source-mode: [bundled, git]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      - name: Verify source-only inventory and inputs
+        run: python -B verify_release.py
+      - name: Run maintenance regressions
+        run: python -B -m unittest discover -s tests -v
+      - name: Check exact upstream source and apply patch
+        env:
+          SOURCE_MODE: ${{ matrix.source-mode }}
+        run: python -B maintain.py check --source-mode "$SOURCE_MODE" --out "$RUNNER_TEMP/source-check-$SOURCE_MODE"

@@ -1,0 +1,17 @@
+{
+  "project": "codex-harness-patch",
+  "release_tag": "codex-patch-0.172.0",
+  "codex_version": "0.172.0",
+  "policy": "latest_only",
+  "distribution": "source_only",
+  "source_modes": [
+    "bundled",
+    "git"
+  ],
+  "builds": [
+    "codex",
+    "codex-code-mode-host"
+  ],
+  "contains_binaries": false,
+  "contains_acceptance_evidence": false
+}

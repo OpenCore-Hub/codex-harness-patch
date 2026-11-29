@@ -1,0 +1,31 @@
+name: Build native
+on:
+  workflow_dispatch:
+    inputs:
+      source_mode:
+        description: Pinned upstream source acquisition
+        type: choice
+        options: [bundled, git]
+        default: bundled
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build CLI/helper and run local regressions
+        env:
+          SOURCE_MODE: ${{ inputs.source_mode }}
+        run: python3 -B scripts/build_and_test.py --source-mode "$SOURCE_MODE" --jobs 2 --out "$RUNNER_TEMP/codex-patch-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+      - name: Keep newly built candidate binaries as temporary artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: codex-patch-0.172.0-macos-arm64-${{ github.sha }}
+          path: ${{ runner.temp }}/codex-patch-${{ github.run_id }}-${{ github.run_attempt }}/build/bin/
+          if-no-files-found: error
+          retention-days: 7

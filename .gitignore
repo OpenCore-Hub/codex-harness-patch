@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+.env
+.env.*
+*.key
+*.pem
+# Runtime data belongs outside the project; these patterns are defense in depth.
+target/
+build/
+dist/
+artifacts/
+evidence/
+production/
+registry/
+*.log
+*.jsonl
+*.tar
+*.tar.gz
+!source/source.tar.gz

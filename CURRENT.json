@@ -1,0 +1,92 @@
+{
+  "release_id": "codex-patch-0.172.0",
+  "version": "0.172.0",
+  "base_commit": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+  "rust_toolchain": "1.99.1",
+  "text_marker": "CODEX_EXTERNAL_MODEL_USAGE_V1=",
+  "mcp_structured_key": "codex_external_model_usage_v2",
+  "asset_hashes": {
+    "source": "c6170abf50ac70a32bb4b2296599108adb66c47a4389023f0fdb383371e5fb76",
+    "patch": "315481934e0161515cbcf1f4fdd5bce7a7a4b72aada3277981cf89a21bf4eacb"
+  },
+  "tests": [
+    {
+      "role": "api-client",
+      "args": [
+        "test",
+        "--release",
+        "-p",
+        "codex-api",
+        "--lib",
+        "endpoint::images::tests"
+      ]
+    },
+    {
+      "role": "native-imagegen",
+      "args": [
+        "test",
+        "--release",
+        "-p",
+        "codex-image-generation-extension",
+        "--lib"
+      ]
+    },
+    {
+      "role": "app-server-protocol",
+      "args": [
+        "test",
+        "--release",
+        "-p",
+        "codex-app-server-protocol",
+        "--lib"
+      ]
+    },
+    {
+      "role": "raw-usage-protocol",
+      "args": [
+        "test",
+        "--release",
+        "-p",
+        "codex-protocol",
+        "--lib",
+        "usage_passthrough"
+      ]
+    },
+    {
+      "role": "mcp-client",
+      "args": [
+        "test",
+        "--release",
+        "-p",
+        "codex-rmcp-client",
+        "--lib"
+      ]
+    },
+    {
+      "role": "core-usage",
+      "args": [
+        "test",
+        "--release",
+        "-p",
+        "codex-core",
+        "--lib",
+        "usage_"
+      ]
+    }
+  ],
+  "build_args": [
+    "build",
+    "--release",
+    "-p",
+    "codex-cli",
+    "-p",
+    "codex-code-mode-host",
+    "--bin",
+    "codex",
+    "--bin",
+    "codex-code-mode-host"
+  ],
+  "schema_path": "codex-rs/app-server-protocol/schema/json/v2/ItemCompletedNotification.json",
+  "reporter_path": "codex-rs/protocol/src/tool_usage.rs",
+  "history_contract": "opaque-usage-reports-stable-0172-v1"
+}
