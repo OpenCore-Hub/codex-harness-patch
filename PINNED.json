@@ -37,7 +37,7 @@
     "runtime/process_resources.py": "478b3b0d09f29d364854aa1cd72da547c1faab7fd247ec04403346f5699d484b",
     "runtime/provider_once.py": "130794971d9cefed9e41a7a1a704fa25f3f886912f1a3cb9c61112b5607e58bf",
     "runtime/python_toolchain.py": "b1ebdb9c0836e6b3cb3760e5eda90f1088ed7b5cbe5b4168501dd077f559a64e",
-    "runtime/smoke.py": "466a28c5d3c921989325b0c3f6381930e31a5c32382cd490b88819bff2d17c54",
+    "runtime/smoke.py": "c22de5e3477e93f357b7dceff736fe3ee3bc25eb071fe35858aa1362b463518e",
     "runtime/usage_exact.py": "d37c8f287b9332c2f1e16807313987a5f6bad85f053f4a1cb8837e9173221673",
     "scripts/accept_crash.py": "55054d7aef87b3b0bcdb7b877e7b046ea9aa27b9a797ee452bb7d11c51a39c70",
     "scripts/accept_quota_completion.py": "4d63d666240f8bc203919cc2538c2297045a5ef886c911ff508c27a9d4142779",

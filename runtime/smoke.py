@@ -4,6 +4,7 @@ import argparse,hashlib,json,shlex,shutil,sys,tomllib
 sys.dont_write_bytecode=True
 if sys.flags.optimize:raise SystemExit('Python optimization is forbidden')
 from app_client import Client
+from usage_exact import exact
 p=argparse.ArgumentParser();p.add_argument('--binary',required=True);p.add_argument('--home',required=True);p.add_argument('--sdk',required=True);p.add_argument('--expected-sha',required=True);p.add_argument('--out',required=True);a=p.parse_args()
 out=Path(a.out).resolve();out.mkdir(parents=True,exist_ok=False);home=Path(a.home).resolve();binary=Path(a.binary);sdk=Path(a.sdk)
 reports=[{'version':'usage.v1','measurements':[{'metric':'render_duration','unit':'second','quantity':'0003.00000000000000000001'}],'future':{'raw':[None,False]}},None,[],{'version':'usage.v1','measurements':[{'metric':'render_duration','unit':'second','quantity':'0003.00000000000000000001'}],'future':{'raw':[None,False]}}]
@@ -26,11 +27,11 @@ try:
    page=client.rpc('thread/items/list',{'threadId':thread,'limit':2,**({'cursor':cursor} if cursor else {})});items.extend(v['item'] for v in page['data']);cursor=page.get('nextCursor')
    if not cursor:break
   calls=[v for v in items if v['type']=='commandExecution'];assert len(calls)==3
-  assert all(v['exitCode']==0 and v['usage']==reports for v in calls),calls
+  assert all(v['exitCode']==0 and exact(v['usage'],reports) for v in calls),calls
   return calls
  calls=read_calls()
  for call in calls:
-  events=[v['params']['item'] for v in client.pending if v.get('method')=='item/completed' and v.get('params',{}).get('item',{}).get('id')==call['id']];assert len(events)==1 and events[0]['usage']==reports
+  events=[v['params']['item'] for v in client.pending if v.get('method')=='item/completed' and v.get('params',{}).get('item',{}).get('id')==call['id']];assert len(events)==1 and exact(events[0]['usage'],reports)
  (out/'completed-items.json').write_text(json.dumps(calls,indent=2));client.close();client=None
  client=Client(binary,home,out/'restarted',extra);assert json.loads((out/'restarted/binary.json').read_text())['sha256']==a.expected_sha;client.rpc('thread/resume',{'threadId':thread,'excludeTurns':True});restored=read_calls();assert [v['id'] for v in restored]==[v['id'] for v in calls]
  saved=list((home/'sessions').rglob('*'+thread+'*.jsonl'));assert len(saved)==1;shutil.copyfile(saved[0],out/'saved-rollout.jsonl')
