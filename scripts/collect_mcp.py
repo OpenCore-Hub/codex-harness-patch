@@ -9,6 +9,7 @@ import production_gate as gate
 import sdk_source_binding
 from runtime.python_toolchain import python_tools
 from runtime.acceptance_process import run as run_process
+from runtime.acceptance_environment import with_loopback_bypass
 
 def main():
  p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--conformance-cli',type=Path,help='Existing official CLI from the pinned SDK workspace dependency');p.add_argument('--sdk-source',type=Path,help='Resolve the official CLI from this verified installed SDK workspace');a=p.parse_args()
@@ -20,7 +21,7 @@ def main():
   a.conformance_cli=Path(subprocess.check_output(['node','-e',program,str(a.sdk_source.resolve()/'sdk/typescript')],text=True).strip())
  if a.conformance_cli is not None and not a.conformance_cli.is_file():raise ValueError('Pinned official CLI file does not exist')
  out=e.fresh(a.out);source=build/'check/source/scripts/mcp_conformance';baselines=out/'mcp-baselines';baselines.mkdir()
- tools=python_tools(out/'tools');env=os.environ|{'PATH':str(tools)+os.pathsep+os.environ['PATH']}
+ tools=python_tools(out/'tools');env=with_loopback_bypass(os.environ|{'PATH':str(tools)+os.pathsep+os.environ['PATH']})
  for name in ['regression-baseline-v1.json','review-regression-baseline-v1.json']:shutil.copyfile(source/name,baselines/name)
  for name,script,baseline,review in [('mcp-conformance','run_codex_compliance.py','regression-baseline-v1.json',False),('mcp-review','review_regressions.py','review-regression-baseline-v1.json',True)]:
   command=[sys.executable,'-B',str(source/script),str(build/'bin/codex'),'--mode','all','--report',str(out/(name+'.json')),'--baseline-report',str(baselines/baseline),'--artifact-parent',str(out),'--keep-artifacts']
